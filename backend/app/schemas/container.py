@@ -1,0 +1,83 @@
+from typing import Optional, List, Dict, Any
+# pyrefly: ignore [missing-import]
+from pydantic import BaseModel, Field
+
+
+class PortMapping(BaseModel):
+    private_port: str
+    public_ip: Optional[str] = None
+    public_port: Optional[str] = None
+    type: str = "tcp"
+
+
+class ContainerSchema(BaseModel):
+    id: str = Field(..., description="Full container SHA-256 ID")
+    short_id: str = Field(..., description="Truncated container ID (12 chars)")
+    name: str = Field(..., description="Container name without leading slash")
+    image: str = Field(..., description="Container image repository and tag")
+    status: str = Field(..., description="Human-readable status string (e.g., 'Up 2 hours', 'Exited (0) 5 minutes ago')")
+    state: str = Field(..., description="Raw state (e.g., 'running', 'exited', 'paused', 'restarting')")
+    created: Optional[str] = Field(None, description="ISO timestamp of container creation")
+    ports: List[PortMapping] = Field(default_factory=list, description="List of mapped ports")
+    labels: Dict[str, str] = Field(default_factory=dict, description="Container labels")
+    command: Optional[str] = Field(None, description="Container entrypoint command")
+
+
+class ContainerListResponse(BaseModel):
+    count: int
+    running_count: int
+    exited_count: int
+    containers: List[ContainerSchema]
+
+
+class ContainerActionResponse(BaseModel):
+    status: str = Field(..., description="'success' or 'error'")
+    id: str = Field(..., description="Container ID that was acted upon")
+    action: str = Field(..., description="Action performed: 'start', 'stop', or 'remove'")
+    message: str = Field(..., description="Human-readable result message")
+
+
+class FailedContainerAction(BaseModel):
+    id: str
+    error: str
+
+
+class BatchContainerActionRequest(BaseModel):
+    container_ids: List[str] = Field(..., min_length=1, description="List of container IDs to act upon")
+
+
+class BatchContainerActionResponse(BaseModel):
+    action: str
+    total: int
+    successful: List[str]
+    failed: List[FailedContainerAction]
+
+
+class PortBinding(BaseModel):
+    host_port: str = Field(..., description="Host port e.g. '8080'")
+    container_port: str = Field(..., description="Container internal port e.g. '80'")
+    protocol: str = Field("tcp", description="'tcp' or 'udp'")
+
+
+class EnvVar(BaseModel):
+    key: str = Field(..., description="Environment variable key")
+    value: str = Field(..., description="Environment variable value")
+
+
+class CreateContainerRequest(BaseModel):
+    image: str = Field(..., description="Docker image name e.g. 'nginx:latest'")
+    name: Optional[str] = Field(None, description="Optional custom container name")
+    command: Optional[str] = Field(None, description="Optional command override")
+    restart_policy: str = Field("no", description="Restart policy: 'no', 'always', 'on-failure', 'unless-stopped'")
+    start_immediately: bool = Field(True, description="Whether to start container right after creation")
+    ports: List[PortBinding] = Field(default_factory=list, description="Port mappings")
+    environment: List[EnvVar] = Field(default_factory=list, description="Environment variables")
+
+
+class CreateContainerResponse(BaseModel):
+    status: str = Field("success", description="'success' or 'error'")
+    id: str = Field(..., description="Created container ID")
+    name: str = Field(..., description="Container name")
+    state: str = Field(..., description="Current state of container ('running' or 'created')")
+    message: str = Field(..., description="Status message")
+

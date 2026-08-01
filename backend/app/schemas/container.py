@@ -81,3 +81,23 @@ class CreateContainerResponse(BaseModel):
     state: str = Field(..., description="Current state of container ('running' or 'created')")
     message: str = Field(..., description="Status message")
 
+
+class ContainerMetricsResponse(BaseModel):
+    id: str = Field(..., description="Container SHA-256 ID")
+    name: str = Field(..., description="Container name")
+    timestamp: str = Field(..., description="ISO 8601 timestamp of snapshot")
+    cpu_percent: float = Field(0.0, description="CPU utilization percentage")
+    memory_usage: int = Field(0, description="Memory usage in bytes")
+    memory_limit: int = Field(0, description="Total allocated memory limit in bytes")
+    memory_percent: float = Field(0.0, description="Memory utilization percentage")
+    network_rx_bytes: int = Field(0, description="Total received network bytes across interfaces")
+    network_tx_bytes: int = Field(0, description="Total transmitted network bytes across interfaces")
+    disk_read_bytes: int = Field(0, description="Total disk read bytes")
+    disk_write_bytes: int = Field(0, description="Total disk write bytes")
+    pids: int = Field(0, description="Current active process count")
+    restart_count: int = Field(0, description="Number of times container has restarted")
+    uptime: str = Field("0s", description="Human readable uptime duration")
+    uptime_seconds: int = Field(0, description="Uptime duration in seconds")
+    state: str = Field("running", description="Current container execution state")
+
+

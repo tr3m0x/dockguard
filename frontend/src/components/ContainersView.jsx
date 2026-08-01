@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Box, Copy, Check, Globe, Layers, ArrowRight, Play, Square, Trash2, Loader2, CheckCircle2, AlertCircle, X, Plus } from 'lucide-react';
+import { Box, Copy, Check, Globe, Layers, ArrowRight, Play, Square, Trash2, Loader2, CheckCircle2, AlertCircle, X, Plus, Activity } from 'lucide-react';
 import SkeletonLoader from './SkeletonLoader';
 import CreateContainerModal from './CreateContainerModal';
+import ContainerMetricsModal from './ContainerMetricsModal';
 import { startContainer, stopContainer, batchStartContainers, batchStopContainers, removeContainer, batchRemoveContainers } from '../services/api';
 
 export default function ContainersView({ containers, images = [], isLoading, searchTerm, onCopyId, copiedId, onRefresh }) {
@@ -11,6 +12,7 @@ export default function ContainersView({ containers, images = [], isLoading, sea
   const [batchLoading, setBatchLoading] = useState(null); // 'start' | 'stop' | 'remove' | null
   const [notifications, setNotifications] = useState([]); // [{id, type, message}]
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [selectedMetricsContainer, setSelectedMetricsContainer] = useState(null);
 
   if (isLoading) {
     return (
@@ -593,6 +595,29 @@ export default function ContainersView({ containers, images = [], isLoading, sea
                             <Loader2 size={16} color="var(--accent-cyan)" style={{ animation: 'spin 1s linear infinite' }} />
                           ) : (
                             <>
+                              {/* Live Metrics Button */}
+                              <button
+                                onClick={() => setSelectedMetricsContainer(c)}
+                                title="View Live Metrics & Stats"
+                                style={{
+                                  width: '30px',
+                                  height: '30px',
+                                  borderRadius: '6px',
+                                  border: 'none',
+                                  background: 'rgba(56, 189, 248, 0.15)',
+                                  color: 'var(--accent-cyan)',
+                                  cursor: 'pointer',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  transition: 'all 0.15s ease'
+                                }}
+                                onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(56, 189, 248, 0.3)'}
+                                onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(56, 189, 248, 0.15)'}
+                              >
+                                <Activity size={14} />
+                              </button>
+
                               {/* Start Button */}
                               <button
                                 onClick={() => handleStart(c.id)}
@@ -683,6 +708,13 @@ export default function ContainersView({ containers, images = [], isLoading, sea
           addNotification('success', res.message || `Container '${res.name}' created successfully.`);
           if (onRefresh) onRefresh();
         }}
+      />
+
+      {/* Live Container Metrics Modal */}
+      <ContainerMetricsModal
+        container={selectedMetricsContainer}
+        isOpen={!!selectedMetricsContainer}
+        onClose={() => setSelectedMetricsContainer(null)}
       />
 
       <style>{`

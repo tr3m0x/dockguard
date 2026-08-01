@@ -1,9 +1,10 @@
+import asyncio
 # pyrefly: ignore [missing-import]
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, WebSocket, WebSocketDisconnect
 from app.schemas.container import (
     ContainerListResponse, ContainerActionResponse,
     BatchContainerActionRequest, BatchContainerActionResponse,
-    CreateContainerRequest, CreateContainerResponse
+    CreateContainerRequest, CreateContainerResponse, ContainerMetricsResponse
 )
 from app.services.docker_service import DockerService, DockerDaemonUnavailableException
 
@@ -136,3 +137,56 @@ def batch_remove_containers(payload: BatchContainerActionRequest):
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={"error": "DockerDaemonOffline", "message": e.message}
         )
+
+
+@router.get("/{container_id}/stats", response_model=ContainerMetricsResponse)
+def get_container_stats(container_id: str):
+    """Fetch single snapshot of container live metrics."""
+    try:
+        metrics, _ = DockerService.get_container_stats(container_id)
+        return metrics
+    except DockerDaemonUnavailableException as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"error": "DockerDaemonOffline", "message": e.message}
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"error": "ContainerStatsFailed", "message": str(e)}
+        )
+
+
+@router.websocket("/{container_id}/ws/stats")
+async def websocket_container_stats(websocket: WebSocket, container_id: str):
+    """
+    WebSocket endpoint streaming live container metrics every 1 second.
+    Pushes JSON data frame conforming to ContainerMetricsResponse.
+    """
+    await websocket.accept()
+    prev_raw_stats = None
+
+    try:
+        while True:
+            # Fetch stats via thread pool to avoid blocking the asyncio event loop
+            try:
+                metrics_res, raw_stats = await asyncio.to_thread(
+                    DockerService.get_container_stats, container_id, prev_raw_stats
+                )
+                prev_raw_stats = raw_stats
+                await websocket.send_json(metrics_res.model_dump())
+            except Exception as exc:
+                await websocket.send_json({
+                    "error": "MetricsStreamError",
+                    "message": str(exc),
+                    "id": container_id
+                })
+                break
+
+            await asyncio.sleep(1.0)
+    except WebSocketDisconnect:
+        # Client disconnected cleanly
+        pass
+    except Exception:
+        pass
+

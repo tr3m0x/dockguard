@@ -8,7 +8,7 @@ from datetime import datetime
 from app.schemas.container import (
     ContainerSchema, ContainerListResponse, PortMapping,
     ContainerActionResponse, BatchContainerActionResponse, FailedContainerAction,
-    CreateContainerRequest, CreateContainerResponse
+    CreateContainerRequest, CreateContainerResponse, ContainerMetricsResponse
 )
 from app.schemas.image import (
     ImageSchema, ImageListResponse, ImageSearchItem, ImageSearchResponse,
@@ -559,3 +559,120 @@ class DockerService:
                 docker_connected=False,
                 error=exc.message
             )
+
+    @classmethod
+    def get_container_stats(cls, container_id: str, prev_raw_stats: Optional[Dict[str, Any]] = None) -> Tuple[ContainerMetricsResponse, Dict[str, Any]]:
+        """
+        Retrieves current single-shot stats for container_id,
+        calculates CPU %, Memory %, Network RX/TX, Disk I/O, PIDs, Restart Count, and Uptime.
+        Returns (ContainerMetricsResponse, raw_stats_dict) to pass as prev_raw_stats for subsequent CPU calculation.
+        """
+        client = cls.get_client()
+        try:
+            container = client.containers.get(container_id)
+            stats = container.stats(stream=False)
+            container.reload()
+            attrs = container.attrs or {}
+            state_info = attrs.get('State', {})
+            clean_name = container.name.lstrip('/') if container.name else container.short_id
+
+            # 1. CPU % calculation
+            cpu_stats = stats.get('cpu_stats', {})
+            precpu_stats = prev_raw_stats.get('cpu_stats', {}) if prev_raw_stats else stats.get('precpu_stats', {})
+
+            cpu_delta = cpu_stats.get('cpu_usage', {}).get('total_usage', 0) - precpu_stats.get('cpu_usage', {}).get('total_usage', 0)
+            system_cpu_delta = cpu_stats.get('system_cpu_usage', 0) - precpu_stats.get('system_cpu_usage', 0)
+
+            online_cpus = cpu_stats.get('online_cpus')
+            if not online_cpus:
+                percpu = cpu_stats.get('cpu_usage', {}).get('percpu_usage')
+                online_cpus = len(percpu) if percpu else 1
+
+            if system_cpu_delta > 0.0 and cpu_delta > 0.0:
+                cpu_percent = (cpu_delta / system_cpu_delta) * online_cpus * 100.0
+            else:
+                cpu_percent = 0.0
+
+            cpu_percent = round(min(max(cpu_percent, 0.0), 100.0 * online_cpus), 2)
+
+            # 2. Memory usage & limit
+            memory_stats = stats.get('memory_stats', {})
+            usage = memory_stats.get('usage', 0)
+            stats_detail = memory_stats.get('stats', {})
+            inactive_file = stats_detail.get('inactive_file') or stats_detail.get('total_inactive_file') or 0
+            usage = max(0, usage - inactive_file)
+            limit = memory_stats.get('limit', 0)
+            memory_percent = round((usage / limit) * 100.0, 2) if limit > 0 else 0.0
+
+            # 3. Network RX / TX
+            networks = stats.get('networks', {})
+            network_rx = sum(net.get('rx_bytes', 0) for net in networks.values()) if networks else 0
+            network_tx = sum(net.get('tx_bytes', 0) for net in networks.values()) if networks else 0
+
+            # 4. Disk I/O
+            blkio_stats = stats.get('blkio_stats', {})
+            disk_read = 0
+            disk_write = 0
+            service_bytes = blkio_stats.get('io_service_bytes_recursive') or []
+            if isinstance(service_bytes, list):
+                for entry in service_bytes:
+                    op = entry.get('op', '').lower()
+                    val = entry.get('value', 0)
+                    if op == 'read':
+                        disk_read += val
+                    elif op == 'write':
+                        disk_write += val
+
+            # 5. PIDs
+            pids = stats.get('pids_stats', {}).get('current', 0)
+
+            # 6. Restart count & Uptime
+            restart_count = attrs.get('RestartCount', 0)
+            started_at_str = state_info.get('StartedAt')
+            uptime_seconds = 0
+            uptime_str = "0s"
+
+            if started_at_str and state_info.get('Running', False):
+                try:
+                    clean_iso = started_at_str.split('.')[0].replace('Z', '')
+                    started_dt = datetime.fromisoformat(clean_iso)
+                    delta = datetime.utcnow() - started_dt
+                    uptime_seconds = max(0, int(delta.total_seconds()))
+                    
+                    days, remainder = divmod(uptime_seconds, 86400)
+                    hours, remainder = divmod(remainder, 3600)
+                    minutes, seconds = divmod(remainder, 60)
+                    parts = []
+                    if days > 0: parts.append(f"{days}d")
+                    if hours > 0: parts.append(f"{hours}h")
+                    if minutes > 0: parts.append(f"{minutes}m")
+                    parts.append(f"{seconds}s")
+                    uptime_str = " ".join(parts)
+                except Exception:
+                    uptime_str = "Unknown"
+
+            metrics_response = ContainerMetricsResponse(
+                id=container.id,
+                name=clean_name,
+                timestamp=datetime.utcnow().isoformat() + "Z",
+                cpu_percent=cpu_percent,
+                memory_usage=usage,
+                memory_limit=limit,
+                memory_percent=memory_percent,
+                network_rx_bytes=network_rx,
+                network_tx_bytes=network_tx,
+                disk_read_bytes=disk_read,
+                disk_write_bytes=disk_write,
+                pids=pids,
+                restart_count=restart_count,
+                uptime=uptime_str,
+                uptime_seconds=uptime_seconds,
+                state=state_info.get('Status', container.status or 'running').lower()
+            )
+
+            return metrics_response, stats
+        except NotFound:
+            raise Exception(f"Container '{container_id}' not found.")
+        except APIError as e:
+            raise Exception(f"Docker API error fetching stats for '{container_id}': {e.explanation or str(e)}")
+

@@ -676,3 +676,149 @@ class DockerService:
         except APIError as e:
             raise Exception(f"Docker API error fetching stats for '{container_id}': {e.explanation or str(e)}")
 
+    @classmethod
+    def create_container_exec(cls, container_id: str, cols: int = 80, rows: int = 24) -> Tuple[str, Any, str]:
+        """
+        Creates an interactive TTY exec instance inside container_id.
+        Tries shells in fallback order: /bin/bash -> /bin/sh -> /bin/ash.
+        Returns (exec_id, raw_socket, shell_path).
+        """
+        client = cls.get_client()
+        api_client = client.api
+
+        # Verify container exists and is running
+        try:
+            container = client.containers.get(container_id)
+            if container.status.lower() != 'running':
+                raise Exception(f"Container '{container.name}' is not running (state: {container.status}). Terminal shell requires a running container.")
+        except NotFound:
+            raise Exception(f"Container '{container_id}' not found.")
+
+        shells = ["/bin/bash", "/bin/sh", "/bin/ash"]
+        last_err = None
+
+        for shell in shells:
+            try:
+                exec_instance = api_client.exec_create(
+                    container=container_id,
+                    cmd=[shell],
+                    tty=True,
+                    stdin=True,
+                    stdout=True,
+                    stderr=True,
+                    environment={"TERM": "xterm-256color"}
+                )
+                exec_id = exec_instance["Id"]
+                sock = api_client.exec_start(exec_id, socket=True, tty=True)
+
+                # Give the process a brief moment (50ms) to attempt startup
+                time.sleep(0.05)
+                inspect_info = api_client.exec_inspect(exec_id)
+                if inspect_info.get("Running") is False:
+                    exit_code = inspect_info.get("ExitCode")
+                    if exit_code is not None and exit_code != 0:
+                        # Process died immediately (likely shell does not exist)
+                        try:
+                            sock.close()
+                        except Exception:
+                            pass
+                        raise Exception(f"Shell '{shell}' exited immediately with code {exit_code}.")
+
+                # Set initial terminal size
+                try:
+                    api_client.exec_resize(exec_id, height=rows, width=cols)
+                except Exception:
+                    pass
+
+                return exec_id, sock, shell
+            except Exception as e:
+                last_err = e
+                continue
+
+        raise Exception(f"Failed to start interactive shell in container '{container_id}': {str(last_err)}")
+
+    @classmethod
+    def resize_container_exec(cls, exec_id: str, cols: int, rows: int):
+        """Resizes the pseudo-TTY window for an active container exec session."""
+        try:
+            client = cls.get_client()
+            api_client = client.api
+            api_client.exec_resize(exec_id, height=rows, width=cols)
+        except Exception as e:
+            pass
+
+    @classmethod
+    def stream_container_logs(cls, container_id: str, tail: int = 500, follow: bool = True):
+        """
+        Streams container logs, demultiplexing stdout (1) and stderr (2)
+        if TTY is disabled, or yielding raw stdout if TTY is enabled.
+        Yields tuples: (stream_type: str, message: bytes)
+        """
+        import struct
+        client = cls.get_client()
+        api_client = client.api
+
+        try:
+            container_info = api_client.inspect_container(container_id)
+            has_tty = container_info["Config"]["Tty"]
+        except NotFound:
+            raise Exception(f"Container '{container_id}' not found.")
+        except Exception as e:
+            raise Exception(f"Failed to inspect container '{container_id}': {str(e)}")
+
+        params = {
+            "stdout": 1,
+            "stderr": 1,
+            "stream": 1 if follow else 0,
+            "logs": 1,
+            "tail": tail
+        }
+
+        try:
+            sock = api_client.attach_socket(container_id, params=params)
+        except Exception as e:
+            raise Exception(f"Failed to attach log socket: {str(e)}")
+
+        raw_sock = getattr(sock, "_sock", sock)
+
+        try:
+            if has_tty:
+                # Direct streaming without headers
+                while True:
+                    data = raw_sock.recv(4096)
+                    if not data:
+                        break
+                    yield "stdout", data
+            else:
+                # Multiplexed streaming
+                while True:
+                    header = raw_sock.recv(8)
+                    if not header or len(header) < 8:
+                        break
+
+                    stream_type_val = header[0]
+                    stream_type = "stdout" if stream_type_val == 1 else "stderr"
+
+                    frame_size = struct.unpack(">I", header[4:8])[0]
+
+                    payload = b""
+                    while len(payload) < frame_size:
+                        chunk = raw_sock.recv(frame_size - len(payload))
+                        if not chunk:
+                            break
+                        payload += chunk
+
+                    if not payload:
+                        break
+
+                    yield stream_type, payload
+        except Exception:
+            pass
+        finally:
+            try:
+                raw_sock.close()
+            except Exception:
+                pass
+
+
+

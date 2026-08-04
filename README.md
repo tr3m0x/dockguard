@@ -87,11 +87,11 @@ rather than only lifecycle management.
 ---
 
 # Current Features
-[x] Container Management
-[x] Container Creation Suite
-[x] Image Management
-[x] System & Engine Integration
-[x] Container Logs
-[x] Interactive Terminal for containers
+[x] Container Management<br/>
+[x] Container Creation Suite<br/>
+[x] Image Management <br/>
+[x] System & Engine Integration<br/>
+[x] Container Logs<br/>
+[x] Interactive Terminal for containers<br/>
 
 ...

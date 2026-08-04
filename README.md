@@ -1,6 +1,6 @@
 # DockGuard
 
-> Open-source container security platform for Docker.
+> Container security platform for Docker.
 >
 > DockGuard combines container management, runtime observability,
 > vulnerability assessment, and security analysis into a unified
@@ -91,5 +91,7 @@ rather than only lifecycle management.
 [x] Container Creation Suite
 [x] Image Management
 [x] System & Engine Integration
+[x] Container Logs
+[x] Interactive Terminal for containers
 
 ...

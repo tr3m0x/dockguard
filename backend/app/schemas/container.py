@@ -21,6 +21,9 @@ class ContainerSchema(BaseModel):
     ports: List[PortMapping] = Field(default_factory=list, description="List of mapped ports")
     labels: Dict[str, str] = Field(default_factory=dict, description="Container labels")
     command: Optional[str] = Field(None, description="Container entrypoint command")
+    privileged: bool = Field(False, description="Whether container runs in privileged mode")
+    user: Optional[str] = Field(None, description="User running the container (e.g., 'root', '1000', 'appuser')")
+    mounts: List[str] = Field(default_factory=list, description="List of mounted volumes and paths")
 
 
 class ContainerListResponse(BaseModel):

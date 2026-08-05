@@ -4,6 +4,7 @@ import Header from './components/Header';
 import StatsOverview from './components/StatsOverview';
 import ContainersView from './components/ContainersView';
 import ImagesView from './components/ImagesView';
+import SecurityView from './components/SecurityView';
 import DaemonErrorAlert from './components/DaemonErrorAlert';
 import { fetchContainers, fetchImages, fetchSystemInfo } from './services/api';
 
@@ -170,6 +171,15 @@ export default function App() {
               searchTerm={searchTerm}
               onCopyId={handleCopyId}
               copiedId={copiedId}
+              onRefresh={() => loadData(false)}
+            />
+          )}
+
+          {activeTab === 'security' && (
+            <SecurityView
+              containers={containers}
+              images={images}
+              isLoading={isLoading}
               onRefresh={() => loadData(false)}
             />
           )}

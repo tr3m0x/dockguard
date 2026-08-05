@@ -467,6 +467,21 @@ class DockerService:
             cmd_raw = attrs.get('Config', {}).get('Cmd')
             cmd_str = " ".join(cmd_raw) if isinstance(cmd_raw, list) else (cmd_raw or None)
 
+            # Security-related fields
+            host_config = attrs.get('HostConfig', {})
+            privileged = host_config.get('Privileged', False)
+            user = attrs.get('Config', {}).get('User')
+            
+            # Extract mount information
+            mounts_list = []
+            mounts_data = attrs.get('Mounts', [])
+            if isinstance(mounts_data, list):
+                for mount in mounts_data:
+                    source = mount.get('Source', '')
+                    destination = mount.get('Destination', '')
+                    if source and destination:
+                        mounts_list.append(f"{source}:{destination}")
+
             container_schemas.append(ContainerSchema(
                 id=c.id,
                 short_id=c.short_id,
@@ -477,7 +492,10 @@ class DockerService:
                 created=attrs.get('Created'),
                 ports=ports_list,
                 labels=attrs.get('Config', {}).get('Labels') or {},
-                command=cmd_str
+                command=cmd_str,
+                privileged=privileged,
+                user=user,
+                mounts=mounts_list
             ))
 
         return ContainerListResponse(

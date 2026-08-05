@@ -98,6 +98,11 @@ export const createContainer = async (containerData) => {
   return response.data;
 };
 
+export const fetchSecurityData = async () => {
+  const response = await apiClient.get('/security/analysis');
+  return response.data;
+};
+
 export const fetchContainerStats = async (containerId) => {
   const response = await apiClient.get(`/containers/${containerId}/stats`);
   return response.data;

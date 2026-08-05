@@ -1,11 +1,12 @@
 import React from 'react';
-import { ShieldAlert, Box, HardDrive, LayoutDashboard, Cpu, CircleDot } from 'lucide-react';
+import { Box, HardDrive, LayoutDashboard, Cpu, CircleDot, Shield } from 'lucide-react';
 
 export default function Sidebar({ activeTab, setActiveTab, systemInfo }) {
   const isConnected = systemInfo?.docker_connected;
 
   const navItems = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { id: 'security', label: 'Security', icon: Shield },
     { id: 'containers', label: 'Containers', icon: Box, count: systemInfo?.containers_total },
     { id: 'images', label: 'Docker Images', icon: HardDrive, count: systemInfo?.images_count },
   ];
@@ -35,18 +36,17 @@ export default function Sidebar({ activeTab, setActiveTab, systemInfo }) {
           padding: '0 8px 28px 8px',
           borderBottom: '1px solid var(--border-color)'
         }}>
-          <div style={{
-            width: '40px',
-            height: '40px',
-            borderRadius: '10px',
-            background: 'linear-gradient(135deg, var(--accent-cyan), var(--accent-blue))',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '0 0 16px var(--accent-cyan-glow)'
-          }}>
-            <ShieldAlert size={22} color="#0a0d14" />
-          </div>
+          <img 
+            src="/logo.png" 
+            alt="DockGuard Logo" 
+            style={{ 
+              width: '40px', 
+              height: '40px', 
+              borderRadius: '10px',
+              objectFit: 'cover',
+              boxShadow: '0 0 16px var(--accent-cyan-glow)'
+            }} 
+          />
           <div>
             <h1 style={{
               fontSize: '1.15rem',

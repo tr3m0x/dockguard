@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
-from app.routers import containers, images, system
+from app.routers import containers, images, system, security
 from app.services.docker_service import DockerDaemonUnavailableException
 # pyrefly: ignore [missing-import]
 import uvicorn
@@ -44,6 +44,7 @@ async def docker_daemon_exception_handler(request: Request, exc: DockerDaemonUna
 app.include_router(containers.router, prefix=settings.API_PREFIX)
 app.include_router(images.router, prefix=settings.API_PREFIX)
 app.include_router(system.router, prefix=settings.API_PREFIX)
+app.include_router(security.router, prefix=settings.API_PREFIX)
 
 
 @app.get("/")

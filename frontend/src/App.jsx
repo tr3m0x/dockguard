@@ -178,9 +178,6 @@ export default function App() {
           {activeTab === 'security' && (
             <SecurityView
               containers={containers}
-              images={images}
-              isLoading={isLoading}
-              onRefresh={() => loadData(false)}
             />
           )}
         </div>

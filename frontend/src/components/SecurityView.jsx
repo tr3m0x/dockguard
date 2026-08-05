@@ -1,33 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { AlertCircle, Shield, Lock, Network, AlertTriangle, TrendingDown } from 'lucide-react';
-import SkeletonLoader from './SkeletonLoader';
-import { fetchSecurityData } from '../services/api';
+import React, { useMemo } from 'react';
+import { AlertCircle, Shield, Lock, Network, AlertTriangle } from 'lucide-react';
 
-export default function SecurityView({ isLoading, containers, onRefresh }) {
-  const [securityData, setSecurityData] = useState(null);
-  const [localLoading, setLocalLoading] = useState(isLoading);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    const loadSecurityData = async () => {
-      setLocalLoading(true);
-      setError(null);
-      try {
-        const data = await fetchSecurityData();
-        setSecurityData(data);
-      } catch (err) {
-        console.error('Failed to fetch security data:', err);
-        setError(err.message || 'Failed to load security data');
-        // Fallback to computed data from containers
-        setSecurityData(computeSecurityData(containers));
-      } finally {
-        setLocalLoading(false);
-      }
-    };
-
-    loadSecurityData();
-  }, [containers]);
-
+export default function SecurityView({ containers = [] }) {
   const computeSecurityData = (containerList = []) => {
     const totalContainers = containerList.length;
     const privilegedContainers = containerList.filter(c => c.privileged || false).length;
@@ -67,16 +41,8 @@ export default function SecurityView({ isLoading, containers, onRefresh }) {
     };
   };
 
-  const data = securityData || computeSecurityData(containers);
-  const loading = localLoading || isLoading;
-
-  if (loading) {
-    return (
-      <div className="glass-panel" style={{ padding: '20px' }}>
-        <SkeletonLoader rows={8} />
-      </div>
-    );
-  }
+  // Compute security data directly from containers (memoized for performance)
+  const data = useMemo(() => computeSecurityData(containers), [containers]);
 
   const securityMetrics = [
     {
@@ -148,28 +114,6 @@ export default function SecurityView({ isLoading, containers, onRefresh }) {
             Container and image security analysis
           </p>
         </div>
-        <button
-          onClick={onRefresh}
-          style={{
-            padding: '8px 16px',
-            borderRadius: 'var(--radius-md)',
-            border: '1px solid var(--border-color)',
-            background: 'transparent',
-            color: 'var(--text-primary)',
-            cursor: 'pointer',
-            fontSize: '0.875rem',
-            fontWeight: 500,
-            transition: 'all 0.2s ease'
-          }}
-          onMouseEnter={(e) => {
-            e.target.style.background = 'rgba(148, 163, 184, 0.1)';
-          }}
-          onMouseLeave={(e) => {
-            e.target.style.background = 'transparent';
-          }}
-        >
-          Refresh
-        </button>
       </div>
 
       {/* Security Score Card */}

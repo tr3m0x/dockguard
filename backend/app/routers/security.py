@@ -55,23 +55,23 @@ def analyze_security():
     """
     try:
         containers_data = DockerService.get_containers()
-        containers = containers_data.get('containers', [])
+        containers = containers_data.containers
         
         # Initialize counters
         total_containers = len(containers)
         privileged_containers = 0
         running_as_root = 0
         docker_socket_mounted = 0
-        latest_cves = 13  # Placeholder - will be updated with Trivy
+        latest_cves = 0  # Placeholder - will be updated with Trivy
         findings: List[SecurityFinding] = []
         
         # Analyze each container
         for container in containers:
-            container_id = container.get('id', '')
-            container_name = container.get('name', '')
+            container_id = container.id
+            container_name = container.name
             
             # Check if privileged
-            if container.get('privileged', False):
+            if container.privileged:
                 privileged_containers += 1
                 findings.append(SecurityFinding(
                     container_id=container_id,
@@ -82,7 +82,7 @@ def analyze_security():
                 ))
             
             # Check if running as root
-            user = container.get('user', '')
+            user = container.user or ''
             if user in ['root', '0', '']:
                 running_as_root += 1
                 findings.append(SecurityFinding(
@@ -94,7 +94,7 @@ def analyze_security():
                 ))
             
             # Check if Docker socket is mounted
-            mounts = container.get('mounts', [])
+            mounts = container.mounts or []
             for mount in mounts:
                 if 'docker.sock' in str(mount):
                     docker_socket_mounted += 1
@@ -161,17 +161,17 @@ def get_privileged_containers():
     """
     try:
         containers_data = DockerService.get_containers()
-        containers = containers_data.get('containers', [])
+        containers = containers_data.containers
         
         privileged = [
             {
-                'id': c.get('id', ''),
-                'name': c.get('name', ''),
-                'state': c.get('state', ''),
-                'image': c.get('image', ''),
-                'created': c.get('created', '')
+                'id': c.id,
+                'name': c.name,
+                'state': c.state,
+                'image': c.image,
+                'created': c.created
             }
-            for c in containers if c.get('privileged', False)
+            for c in containers if c.privileged
         ]
         
         return {
